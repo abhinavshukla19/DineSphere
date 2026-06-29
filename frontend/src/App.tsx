@@ -1,0 +1,166 @@
+// Main App Shell Component
+
+import React from 'react';
+import { DineSphereProvider, useDineSphere } from './context/DineSphereContext';
+import { AuthScreen } from './components/AuthScreen';
+import { CustomerModule } from './components/CustomerModule';
+import { MerchantModule } from './components/MerchantModule';
+import { DeliveryModule } from './components/DeliveryModule';
+import { AdminModule } from './components/AdminModule';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Compass, User, LogOut, Sun, Moon, Bell,
+  ShieldCheck
+} from 'lucide-react';
+import './App.css';
+
+const MainAppContent: React.FC = () => {
+  const {
+    currentUser,
+    currentRole,
+    theme,
+    toggleTheme,
+    logout,
+    toasts,
+    notifications
+  } = useDineSphere();
+
+  const unreadNotifications = notifications.filter(n => !n.read).length;
+
+  return (
+    <div className="app-container">
+      {/* Main Navbar */}
+      <header className="navbar">
+        <a href="/" className="brand" onClick={(e) => e.preventDefault()}>
+          <Compass size={26} color="var(--primary)" />
+          Dine<span>Sphere</span>
+        </a>
+
+        <div className="navbar-right">
+          <button
+            onClick={toggleTheme}
+            className="icon-btn"
+            title="Toggle color theme"
+            aria-label="Toggle color theme"
+          >
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+
+          {currentUser && (
+            <>
+              {/* Notification Bell */}
+              <button className="icon-btn" title="Notifications" aria-label="Notifications" style={{ position: 'relative' }}>
+                <Bell size={18} />
+                {unreadNotifications > 0 && (
+                  <span style={{
+                    position: 'absolute',
+                    top: '-2px',
+                    right: '-2px',
+                    background: 'var(--gradient-gold)',
+                    color: 'var(--text-inverse)',
+                    fontSize: '10px',
+                    fontWeight: 800,
+                    borderRadius: 'var(--radius-pill)',
+                    minWidth: '18px',
+                    height: '18px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 4px',
+                    border: '2px solid var(--bg-app)',
+                  }}>
+                    {unreadNotifications}
+                  </span>
+                )}
+              </button>
+
+              {/* Profile Badge */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                background: 'var(--bg-input)',
+                padding: '5px 14px 5px 6px',
+                borderRadius: 'var(--radius-pill)',
+                border: '1px solid var(--border-color)'
+              }}>
+                {currentUser.avatar ? (
+                  <img src={currentUser.avatar} alt={currentUser.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+                ) : (
+                  <span style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <User size={15} />
+                  </span>
+                )}
+                <span style={{ fontSize: '13px', fontWeight: 600 }}>{currentUser.name}</span>
+                {currentUser.role === 'admin' && <ShieldCheck size={14} color="var(--primary)" />}
+              </div>
+
+              {/* Logout Button */}
+              <button
+                onClick={logout}
+                className="btn-ghost"
+                style={{ fontSize: '13px' }}
+                title="Log Out"
+              >
+                <LogOut size={15} /> Log Out
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* Main Feature Layout Switcher */}
+      <main className="main-content">
+        <AnimatePresence mode="wait">
+          {!currentUser ? (
+            <motion.div
+              key="auth"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.22 }}
+            >
+              <AuthScreen />
+            </motion.div>
+          ) : (
+            <motion.div
+              key={currentRole}
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.22 }}
+            >
+              {currentRole === 'customer' && <CustomerModule />}
+              {currentRole === 'merchant' && <MerchantModule />}
+              {currentRole === 'delivery' && <DeliveryModule />}
+              {currentRole === 'admin' && <AdminModule />}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+
+      {/* Toast Overlay Notifications */}
+      <div className="toast-container">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.type}`}>
+            <div className="toast-title">{t.title}</div>
+            <div className="toast-message">{t.message}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+function App() {
+  return (
+    <ErrorBoundary>
+      <DineSphereProvider>
+        <MainAppContent />
+      </DineSphereProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default App;

@@ -1,0 +1,224 @@
+/* ============================================================
+   DineSphere — App-level premium components & interactions.
+   Base tokens & primitives live in index.css.
+   ============================================================ */
+
+.brand span {
+  background: var(--gradient-gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ---- Restaurant / product cards ---- */
+.restaurant-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1), border-color 0.25s ease,
+    box-shadow 0.35s ease;
+}
+
+.restaurant-card:hover {
+  transform: translateY(-7px);
+  box-shadow: var(--shadow-lg), 0 18px 40px -18px var(--primary-glow);
+  border-color: var(--border-glow);
+}
+
+.restaurant-card img {
+  transition: filter 0.35s ease, transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.restaurant-card:hover img {
+  filter: brightness(1.08) contrast(1.04);
+  transform: scale(1.05);
+}
+
+/* ---- Floating cart trigger ---- */
+.floating-cart-btn {
+  position: fixed;
+  bottom: 26px;
+  right: 26px;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: var(--gradient-gold);
+  color: var(--text-inverse);
+  box-shadow: 0 14px 34px -8px var(--primary-glow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 999;
+  border: 1px solid hsla(0, 0%, 100%, 0.2);
+  transition: transform 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease;
+}
+
+.floating-cart-btn:hover {
+  transform: scale(1.08) translateY(-2px);
+  box-shadow: 0 18px 42px -8px var(--primary-glow);
+}
+
+/* ---- Slide-out cart drawer ---- */
+.cart-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 6, 12, 0.62);
+  backdrop-filter: blur(6px);
+  z-index: 1000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.cart-drawer-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.cart-drawer {
+  position: fixed;
+  top: 0;
+  right: -440px;
+  bottom: 0;
+  width: 420px;
+  max-width: 92%;
+  background: var(--bg-elev);
+  backdrop-filter: blur(24px);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -20px 0 60px -20px rgba(0, 0, 0, 0.7);
+  z-index: 1001;
+  transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cart-drawer.open {
+  right: 0;
+}
+
+/* ---- Order tracker stepper node ---- */
+.pulsing-node {
+  position: relative;
+}
+
+.pulsing-node::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  animation: node-pulse 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@keyframes node-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+/* ---- Hero banner ---- */
+.hero-banner {
+  background:
+    radial-gradient(120% 140% at 100% 0%, var(--primary-soft), transparent 55%),
+    linear-gradient(135deg, var(--bg-elev), var(--bg-card));
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  padding: 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow-sm);
+}
+
+.hero-banner::before {
+  content: '';
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, var(--primary-glow) 0%, transparent 70%);
+  top: -90px;
+  right: -70px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+/* ---- Offers carousel ---- */
+.offers-carousel {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 4px 14px;
+  margin-bottom: 28px;
+  scrollbar-width: thin;
+}
+
+.offer-card {
+  flex: 0 0 290px;
+  background: linear-gradient(135deg, var(--surface-2), var(--bg-elev));
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 128px;
+  position: relative;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.offer-card:hover {
+  border-color: var(--border-glow);
+  transform: translateY(-3px);
+}
+
+.offer-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--gradient-gold);
+  color: var(--text-inverse);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---- Stat tiles (dashboards) ---- */
+.stat-tile {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.stat-tile:hover {
+  border-color: var(--border-glow);
+  transform: translateY(-2px);
+}
