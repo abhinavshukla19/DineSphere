@@ -1,0 +1,14 @@
+{
+  "name": "dinesphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Integrated food delivery, table reservations and event discovery for Pune — React + Node/Express + MongoDB + Socket.io.",
+  "scripts": {
+    "seed": "npm --prefix backend run seed",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build"
+  },
+  "author": "abhinavshukla19",
+  "license": "MIT"
+}
