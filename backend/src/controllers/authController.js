@@ -1,14 +1,13 @@
 // Auth controller — JWT registration, login and profile.
 //
-// The frontend logs in with { email, role } (passwordless demo). We still issue a real
-// signed JWT. If a password is supplied AND the account has one set, it is verified.
+// Auth is credential-based: the user proves identity with email + password only. The
+// account's role is stored in the DB and resolved from the verified credentials — it is
+// never chosen by the client. A real signed JWT (carrying the role) is issued on success.
 
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { signToken } from '../utils/jwt.js';
-import { User, USER_ROLES } from '../models/User.js';
-import { Restaurant, toGeoPoint } from '../models/Restaurant.js';
-import { DEFAULT_CENTER } from '../utils/geo.js';
+import { User } from '../models/User.js';
 
 function issue(user) {
   const token = signToken({ sub: user._id.toString(), role: user.role });
@@ -16,14 +15,16 @@ function issue(user) {
 }
 
 // POST /auth/register
+// Public sign-up always provisions a customer account. Staff roles (merchant, delivery,
+// admin) are created by an administrator, so the client cannot pick a role here.
 export const register = asyncHandler(async (req, res) => {
-  const { name, email, role, restaurantName, password } = req.body;
+  const { name, email, password } = req.body;
 
-  if (!name || !email || !role) {
-    throw ApiError.badRequest('name, email and role are required.');
+  if (!name || !email || !password) {
+    throw ApiError.badRequest('Name, email and password are required.');
   }
-  if (!USER_ROLES.includes(role)) {
-    throw ApiError.badRequest(`role must be one of: ${USER_ROLES.join(', ')}`);
+  if (password.length < 6) {
+    throw ApiError.badRequest('Password must be at least 6 characters.');
   }
 
   const exists = await User.findOne({ email: email.toLowerCase() });
@@ -32,30 +33,10 @@ export const register = asyncHandler(async (req, res) => {
   const user = new User({
     name,
     email,
-    role,
-    loyaltyPoints: role === 'customer' ? 100 : undefined,
-    earnings: role === 'delivery' ? 0 : undefined,
+    role: 'customer',
+    loyaltyPoints: 100,
   });
-  if (password) user.password = password;
-
-  // Merchants get a restaurant created and linked on sign-up.
-  if (role === 'merchant') {
-    if (!restaurantName) throw ApiError.badRequest('restaurantName is required for merchant accounts.');
-    // Scatter new restaurants slightly around the default city centre.
-    const lat = DEFAULT_CENTER.lat + (Math.random() - 0.5) * 0.02;
-    const lng = DEFAULT_CENTER.lng + (Math.random() - 0.5) * 0.02;
-    const restaurant = await Restaurant.create({
-      name: restaurantName,
-      location: toGeoPoint(lat, lng),
-      image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=600',
-      cuisines: ['Continental', 'Fast Food'],
-      rating: 4.0,
-      address: 'New Restaurant Plaza, BKC, Mumbai',
-      verified: false,
-      ownerId: user._id,
-    });
-    user.restaurantId = restaurant._id;
-  }
+  user.password = password;
 
   await user.save();
   res.status(201).json(issue(user));
@@ -63,17 +44,16 @@ export const register = asyncHandler(async (req, res) => {
 
 // POST /auth/login
 export const login = asyncHandler(async (req, res) => {
-  const { email, role, password } = req.body;
-  if (!email || !role) throw ApiError.badRequest('email and role are required.');
+  const { email, password } = req.body;
+  if (!email || !password) throw ApiError.badRequest('Email and password are required.');
 
-  const user = await User.findOne({ email: email.toLowerCase(), role }).select('+passwordHash');
-  if (!user) throw ApiError.unauthorized('User not found. Check the email and selected role.');
+  const user = await User.findOne({ email: email.toLowerCase() }).select('+passwordHash');
+  // Uniform failure message so we never reveal which accounts exist.
+  if (!user || !user.passwordHash || !user.comparePassword(password)) {
+    throw ApiError.unauthorized('Invalid email or password.');
+  }
   if (user.status === 'suspended') {
     throw ApiError.forbidden('This account has been suspended by the administrator.');
-  }
-  // Only enforce a password when the account actually has one set.
-  if (user.passwordHash && !user.comparePassword(password || '')) {
-    throw ApiError.unauthorized('Incorrect password.');
   }
 
   res.json(issue(user));

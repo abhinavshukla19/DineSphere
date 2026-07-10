@@ -6,6 +6,11 @@ import userRoutes from './userRoutes.js';
 import restaurantRoutes from './restaurantRoutes.js';
 import menuRoutes from './menuRoutes.js';
 import orderRoutes from './orderRoutes.js';
+import reviewRoutes from './reviewRoutes.js';
+import reservationRoutes from './reservationRoutes.js';
+import eventRoutes from './eventRoutes.js';
+import ticketRoutes from './ticketRoutes.js';
+import aiRoutes from './aiRoutes.js';
 
 const router = Router();
 
@@ -16,5 +21,10 @@ router.use('/users', userRoutes);
 router.use('/restaurants', restaurantRoutes);
 router.use('/menu', menuRoutes);
 router.use('/orders', orderRoutes);
+router.use('/reviews', reviewRoutes);
+router.use('/reservations', reservationRoutes);
+router.use('/events', eventRoutes);
+router.use('/tickets', ticketRoutes);
+router.use('/ai', aiRoutes);
 
 export default router;

@@ -1,8 +1,8 @@
 // User model — shared across all four personas (customer, merchant, delivery, admin).
 //
-// Auth note: the DineSphere frontend performs a passwordless demo login (email + role),
-// so `passwordHash` is optional. When a password IS set, it is bcrypt-hashed and can be
-// verified via `comparePassword`. Either way a real signed JWT is issued on login.
+// Auth note: login is credential-based (email + password). Assigning the plaintext
+// `password` virtual bcrypt-hashes it into `passwordHash` (which is never serialised).
+// The account's role lives in the DB and is resolved from the verified credentials.
 
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
