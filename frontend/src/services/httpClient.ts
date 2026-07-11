@@ -28,14 +28,7 @@ class HttpClient {
 
   private async handleResponse(response: Response): Promise<any> {
     if (!response.ok) {
-      // Intercept 401 Unauthorized response to clear session
-      if (response.status === 401) {
-        AuthService.clearSession();
-        // Dispatch custom event to trigger React state logout
-        window.dispatchEvent(new CustomEvent('dinesphere_unauthorized'));
-        throw new Error('Session expired. Please log in again.');
-      }
-      
+      // Read the server's real error message first (e.g. "Invalid email or password.").
       let errorMsg = 'An unexpected error occurred';
       try {
         const errorData = await response.json();
@@ -44,6 +37,17 @@ class HttpClient {
         // If not JSON
         errorMsg = response.statusText || errorMsg;
       }
+
+      // A 401 is only a genuine "session expired" when we actually held a token
+      // (a live session the server rejected). A 401 with NO token is just a normal
+      // auth failure — a wrong login, or a protected endpoint fetched before login —
+      // so surface the real message and do NOT force a logout / show "session expired".
+      if (response.status === 401 && AuthService.getToken()) {
+        AuthService.clearSession();
+        // Dispatch custom event to trigger React state logout
+        window.dispatchEvent(new CustomEvent('dinesphere_unauthorized'));
+      }
+
       throw new Error(errorMsg);
     }
 
@@ -53,6 +57,19 @@ class HttpClient {
     }
 
     return response.json();
+  }
+
+  // Wraps fetch so a failure to reach the server (backend down, wrong port, offline)
+  // surfaces as a clearly-tagged error the API layer can fall back on — distinct from
+  // a real HTTP error response (401/400/…), which fetch resolves normally.
+  private async doFetch(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await fetch(url, init);
+    } catch {
+      const err = new Error('Cannot reach the server. Is the backend running?');
+      (err as any).isNetworkError = true;
+      throw err;
+    }
   }
 
   private buildUrl(url: string, params?: Record<string, string>): string {
@@ -75,7 +92,7 @@ class HttpClient {
   async get<T = any>(url: string, options: RequestOptions = {}): Promise<T> {
     const finalUrl = this.buildUrl(url, options.params);
     const headers = this.getHeaders(options);
-    const response = await fetch(finalUrl, {
+    const response = await this.doFetch(finalUrl, {
       ...options,
       method: 'GET',
       headers
@@ -86,7 +103,7 @@ class HttpClient {
   async post<T = any>(url: string, body?: any, options: RequestOptions = {}): Promise<T> {
     const finalUrl = this.buildUrl(url, options.params);
     const headers = this.getHeaders(options);
-    const response = await fetch(finalUrl, {
+    const response = await this.doFetch(finalUrl, {
       ...options,
       method: 'POST',
       headers,
@@ -98,7 +115,7 @@ class HttpClient {
   async put<T = any>(url: string, body?: any, options: RequestOptions = {}): Promise<T> {
     const finalUrl = this.buildUrl(url, options.params);
     const headers = this.getHeaders(options);
-    const response = await fetch(finalUrl, {
+    const response = await this.doFetch(finalUrl, {
       ...options,
       method: 'PUT',
       headers,
@@ -110,7 +127,7 @@ class HttpClient {
   async patch<T = any>(url: string, body?: any, options: RequestOptions = {}): Promise<T> {
     const finalUrl = this.buildUrl(url, options.params);
     const headers = this.getHeaders(options);
-    const response = await fetch(finalUrl, {
+    const response = await this.doFetch(finalUrl, {
       ...options,
       method: 'PATCH',
       headers,
@@ -122,7 +139,7 @@ class HttpClient {
   async delete<T = any>(url: string, options: RequestOptions = {}): Promise<T> {
     const finalUrl = this.buildUrl(url, options.params);
     const headers = this.getHeaders(options);
-    const response = await fetch(finalUrl, {
+    const response = await this.doFetch(finalUrl, {
       ...options,
       method: 'DELETE',
       headers
