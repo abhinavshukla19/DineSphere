@@ -509,6 +509,325 @@ a {
   box-shadow: 0 0 0 4px var(--primary-glow);
 }
 
+/* ---- Auth screen ---- */
+.brand-accent {
+  background: var(--gradient-gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.auth-field-icon {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.auth-eye-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.auth-eye-btn:hover {
+  color: var(--primary);
+  background: var(--surface-hover);
+}
+
+/* ============================================================
+   Auth — "Deccan Table" warm-editorial direction.
+   Intentionally dark & candlelit in BOTH app themes (the screen
+   is built around the food photo). `.app-container.auth-mode`
+   locks the shell + header to this warm-dark context so the
+   light-theme tokens can never leak in and split the page.
+   ============================================================ */
+
+/* Lock the whole logged-out shell (incl. header) to warm-dark,
+   regardless of the app's light/dark token set on :root, and drop
+   the full-bleed candlelit photo behind everything. */
+.app-container.auth-mode {
+  --bg-app: hsl(22, 26%, 6%);
+  --bg-elev: hsl(24, 18%, 9%);
+  --bg-card: hsla(22, 20%, 8%, 0.55); /* navbar reads as glass over the photo */
+  --bg-input: hsl(22, 24%, 9%);
+  --surface-2: hsl(26, 14%, 20%);
+  --surface-hover: hsla(30, 40%, 90%, 0.05);
+  --border-color: hsla(28, 38%, 82%, 0.12);
+  --border-strong: hsla(28, 38%, 82%, 0.2);
+  --text-main: hsl(34, 32%, 93%);
+  --text-muted: hsl(28, 13%, 64%);
+  --primary: hsl(15, 72%, 56%);
+  --gradient-gold: linear-gradient(135deg, hsl(22, 82%, 62%), hsl(12, 74%, 52%));
+  --shadow-glow: 0 10px 34px -10px hsla(15, 72%, 50%, 0.4);
+  --text-inverse: hsl(30, 44%, 97%);
+  background: var(--bg-app);
+  color: var(--text-main);
+  color-scheme: dark;
+  /* Login is a single, non-scrolling screen. */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* Full-bleed photo — fixed to the viewport, pushed back with blur. */
+.app-container.auth-mode::before {
+  content: '';
+  position: fixed;
+  inset: -40px; /* overscan so blurred edges never reveal a gap */
+  z-index: 0;
+  background: hsl(20, 30%, 7%) url('/auth-hero.jpg') center 42% / cover no-repeat;
+  filter: blur(4px) brightness(0.72) saturate(1.08);
+  transform: scale(1.04);
+}
+
+/* Scrim — darker toward the edges, a touch lighter where the card sits. */
+.app-container.auth-mode::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 85% at 50% 44%, hsla(22, 26%, 6%, 0.24), hsla(20, 30%, 4%, 0.86) 74%),
+    linear-gradient(to bottom, hsla(20, 30%, 4%, 0.62), hsla(20, 28%, 5%, 0.24) 34%, hsla(20, 30%, 4%, 0.72));
+}
+
+/* Keep the header and the card above the fixed photo layers, and let
+   the content area fill exactly the space under the header — no padding
+   overflow, so the card centers on one screen with no scrollbar. */
+.app-container.auth-mode .navbar { position: relative; z-index: 10; }
+.app-container.auth-mode .main-content {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.auth-shell {
+  /* -- terracotta accent, one confident color, no gradient -- */
+  --auth-inset: hsl(22, 30%, 6%);
+  --primary: hsl(15, 72%, 56%);
+  --primary-hover: hsl(15, 68%, 50%);
+  --primary-glow: hsla(15, 72%, 56%, 0.34);
+  --primary-soft: hsla(15, 72%, 56%, 0.12);
+  --gradient-gold: hsl(15, 70%, 53%); /* solid — kills the CTA gradient */
+  --shadow-glow: 0 12px 28px -10px hsla(15, 72%, 48%, 0.55);
+
+  /* -- warm neutrals -- */
+  --bg-input: var(--auth-inset);
+  --surface-2: hsl(26, 14%, 22%);
+  --surface-hover: hsla(30, 40%, 90%, 0.05);
+  --border-color: hsla(28, 38%, 82%, 0.14);
+  --border-strong: hsla(28, 38%, 82%, 0.22);
+  --border-glow: hsla(15, 72%, 56%, 0.5);
+  --text-main: hsl(34, 34%, 94%);
+  --text-muted: hsl(28, 14%, 66%);
+  --text-faint: hsl(28, 12%, 52%);
+  --text-inverse: hsl(30, 44%, 97%);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 24px 20px;
+  color: var(--text-main);
+}
+
+/* ---- Centered glass card ---- */
+.auth-card {
+  width: 100%;
+  max-width: 418px;
+  display: flex;
+  flex-direction: column;
+  padding: 30px 30px 24px;
+  background: hsla(24, 20%, 9%, 0.68);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid hsla(32, 46%, 88%, 0.14);
+  border-radius: 20px;
+  box-shadow:
+    0 34px 74px -26px rgba(0, 0, 0, 0.86),
+    0 2px 8px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 hsla(34, 54%, 92%, 0.09);
+  animation: authIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes authIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.99); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.auth-brandrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-bottom: 20px;
+}
+
+.auth-heading {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--text-main);
+  margin: 0 0 20px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 28px;
+  background: var(--auth-inset);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.auth-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 10px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-tab:hover {
+  color: var(--text-main);
+}
+
+.auth-tab.active {
+  background: var(--surface-2);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px hsla(30, 40%, 90%, 0.06);
+}
+
+/* genuinely inset inputs + warm terracotta focus ring */
+.auth-shell .form-input {
+  background: var(--auth-inset);
+  border-color: hsla(28, 30%, 80%, 0.09);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.6),
+    inset 0 -1px 0 hsla(30, 40%, 90%, 0.03);
+}
+
+.auth-shell .form-input:focus {
+  background: hsl(22, 24%, 8%);
+  border-color: var(--primary);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.5),
+    0 0 0 3px var(--primary-glow);
+}
+
+.auth-shell .form-label {
+  letter-spacing: 0.06em;
+}
+
+.auth-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+.auth-link:hover { color: var(--primary-hover); text-decoration: underline; }
+
+/* button hover lift */
+.auth-shell .btn-primary { transition: transform 0.16s ease, box-shadow 0.22s ease, filter 0.2s ease; }
+.auth-shell .btn-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 34px -12px hsla(15, 72%, 46%, 0.6);
+  filter: brightness(1.05);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 24px 0 14px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-color);
+}
+
+.auth-foot {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  text-align: center;
+  margin: 0;
+}
+.auth-foot .u { color: var(--text-main); font-weight: 600; }
+
+.auth-trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 18px;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+}
+
+/* ---- Narrow screens ---- */
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 26px 22px 22px;
+    border-radius: 18px;
+  }
+  .auth-shell {
+    padding: 24px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-container.auth-mode::before { transform: none; }
+  .auth-card { animation: none; }
+}
+
 /* ---- Section headers ---- */
 .section-title {
   font-family: var(--font-heading);

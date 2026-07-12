@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useDineSphere } from '../context/DineSphereContext';
-import type { MenuItem } from '../mock/demoData';
+import type { MenuItem } from '../types';
 import { 
   TrendingUp, ShoppingBag, Calendar, Plus, Edit2, Check, CheckSquare, 
   DollarSign, Package, UserCheck, AlertCircle, Star

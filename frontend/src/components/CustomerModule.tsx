@@ -15,7 +15,7 @@ import { motion, AnimatePresence, type Variants } from 'framer-motion';
 // Leaflet Imports
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
-import type { Restaurant, Order } from '../mock/demoData';
+import type { Restaurant, Order } from '../types';
 
 // Custom Leaflet Icons to bypass bundler path issues
 const customerIcon = L.divIcon({

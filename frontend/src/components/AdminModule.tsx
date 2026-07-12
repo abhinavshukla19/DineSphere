@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useDineSphere } from '../context/DineSphereContext';
-import type { User } from '../mock/demoData';
+import type { User } from '../types';
 import { ApiService } from '../services/api';
 import { 
   ShieldCheck, Users, AlertTriangle, Check, X, RefreshCw

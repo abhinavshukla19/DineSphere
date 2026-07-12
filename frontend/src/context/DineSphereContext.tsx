@@ -1,10 +1,10 @@
 // DineSphere Context Provider
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { type User, type Restaurant, type MenuItem, type Order, type Reservation, type Review, type FoodEvent, type BookedTicket, type Notification, type UserRole } from '../mock/demoData';
+import { type User, type Restaurant, type MenuItem, type Order, type Reservation, type Review, type FoodEvent, type BookedTicket, type Notification, type UserRole } from '../types';
 import { ApiService } from '../services/api';
 import { AuthService } from '../services/auth';
-import { SocketService, startOrderSimulation } from '../services/socket';
+import { SocketService } from '../services/socket';
 import { type Coordinate, DEFAULT_COORDINATE } from '../services/geolocation';
 
 interface CartItem {
@@ -35,8 +35,8 @@ interface DineSphereContextType {
   error: string | null;
   
   // Auth Operations
-  login: (email: string, role: UserRole) => Promise<void>;
-  register: (name: string, email: string, role: UserRole, restaurantName?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   switchRole: (role: UserRole) => void;
   toggleTheme: () => void;
@@ -72,6 +72,7 @@ interface DineSphereContextType {
   toggleUserSuspension: (userId: string) => Promise<void>;
 
   clearError: () => void;
+  markNotificationsRead: () => void;
   addToast: (title: string, message: string, type?: 'info' | 'success' | 'warning') => void;
   toasts: Toast[];
 }
@@ -211,19 +212,10 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     if (currentUser) {
       ApiService.getBookedTickets(currentUser.id).then(setBookedTickets);
-      
-      // Load standard notifications
-      setNotifications([
-        {
-          id: 'welcome',
-          userId: currentUser.id,
-          role: currentUser.role,
-          title: `Welcome back, ${currentUser.name}!`,
-          message: `Logged in as ${currentUser.role}. Feel free to swap roles at the top.`,
-          date: new Date().toISOString(),
-          read: false
-        }
-      ]);
+
+      // Notifications arrive in real time from the backend over WebSockets — none are
+      // hardcoded on the client.
+      setNotifications([]);
     } else {
       setBookedTickets([]);
       setNotifications([]);
@@ -316,12 +308,12 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, [currentUser, addToast]);
 
-  // Auth Operations
-  const login = async (email: string, role: UserRole) => {
+  // Auth Operations — credential-based; the account's role comes back from the server.
+  const login = async (email: string, password: string) => {
     setLoading(true);
     setError(null);
     try {
-      const userObj = await ApiService.login(email, role);
+      const userObj = await ApiService.login(email, password);
       setCurrentUser(userObj);
       setCurrentRole(userObj.role);
       localStorage.setItem('dinesphere_user', JSON.stringify(userObj));
@@ -335,16 +327,16 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const register = async (name: string, email: string, role: UserRole, restaurantName?: string) => {
+  const register = async (name: string, email: string, password: string) => {
     setLoading(true);
     setError(null);
     try {
-      const userObj = await ApiService.register(name, email, role, restaurantName);
+      const userObj = await ApiService.register(name, email, password);
       setCurrentUser(userObj);
       setCurrentRole(userObj.role);
       localStorage.setItem('dinesphere_user', JSON.stringify(userObj));
       localStorage.setItem('dinesphere_role', userObj.role);
-      addToast('Account Created', `Successfully registered as ${userObj.role}.`, 'success');
+      addToast('Account Created', `Welcome to DineSphere, ${userObj.name}!`, 'success');
       fetchAllData();
     } catch (err: any) {
       setError(err.message || 'Registration failed');
@@ -468,10 +460,8 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       
       addToast('Order Placed Successfully!', `Order #${newOrder.id} is pending verification.`, 'success');
 
-      // Start Background Real-time Progression Simulator!
-      startOrderSimulation(newOrder);
-
-      // Trigger WebSockets updates to restaurant
+      // The backend drives the order lifecycle (merchant accepts → courier delivers) and
+      // broadcasts each status change over WebSockets; the client no longer simulates it.
       SocketService.emit(`merchant_orders:${newOrder.restaurantId}`, newOrder);
       
       return newOrder;
@@ -749,6 +739,11 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  // Mark every notification as read (called when the notifications panel is opened).
+  const markNotificationsRead = () => {
+    setNotifications((prev) => prev.map((n) => (n.read ? n : { ...n, read: true })));
+  };
+
   return (
     <DineSphereContext.Provider
       value={{
@@ -801,6 +796,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         toggleUserSuspension,
         
         clearError,
+        markNotificationsRead,
         addToast,
         toasts
       }}

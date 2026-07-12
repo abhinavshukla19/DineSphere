@@ -23,13 +23,29 @@ const MainAppContent: React.FC = () => {
     toggleTheme,
     logout,
     toasts,
-    notifications
+    notifications,
+    markNotificationsRead
   } = useDineSphere();
 
   const unreadNotifications = notifications.filter(n => !n.read).length;
+  const [showNotifications, setShowNotifications] = React.useState(false);
+
+  const toggleNotifications = () => {
+    setShowNotifications((prev) => {
+      const next = !prev;
+      // Opening the panel marks everything read.
+      if (next && unreadNotifications > 0) markNotificationsRead();
+      return next;
+    });
+  };
+
+  // Close the panel when navigating away / logging out.
+  React.useEffect(() => {
+    if (!currentUser) setShowNotifications(false);
+  }, [currentUser]);
 
   return (
-    <div className="app-container">
+    <div className={`app-container${!currentUser ? ' auth-mode' : ''}`}>
       {/* Main Navbar */}
       <header className="navbar">
         <a href="/" className="brand" onClick={(e) => e.preventDefault()}>
@@ -38,42 +54,125 @@ const MainAppContent: React.FC = () => {
         </a>
 
         <div className="navbar-right">
-          <button
-            onClick={toggleTheme}
-            className="icon-btn"
-            title="Toggle color theme"
-            aria-label="Toggle color theme"
-          >
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-
           {currentUser && (
             <>
-              {/* Notification Bell */}
-              <button className="icon-btn" title="Notifications" aria-label="Notifications" style={{ position: 'relative' }}>
-                <Bell size={18} />
-                {unreadNotifications > 0 && (
-                  <span style={{
-                    position: 'absolute',
-                    top: '-2px',
-                    right: '-2px',
-                    background: 'var(--gradient-gold)',
-                    color: 'var(--text-inverse)',
-                    fontSize: '10px',
-                    fontWeight: 800,
-                    borderRadius: 'var(--radius-pill)',
-                    minWidth: '18px',
-                    height: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0 4px',
-                    border: '2px solid var(--bg-app)',
-                  }}>
-                    {unreadNotifications}
-                  </span>
-                )}
+              {/* Theme toggle — the login screen stays dark by design */}
+              <button
+                onClick={toggleTheme}
+                className="icon-btn"
+                title="Toggle color theme"
+                aria-label="Toggle color theme"
+              >
+                {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
               </button>
+
+              {/* Notification Bell */}
+              <div style={{ position: 'relative' }}>
+                <button
+                  className="icon-btn"
+                  title="Notifications"
+                  aria-label="Notifications"
+                  aria-expanded={showNotifications}
+                  onClick={toggleNotifications}
+                  style={{ position: 'relative' }}
+                >
+                  <Bell size={18} />
+                  {unreadNotifications > 0 && (
+                    <span style={{
+                      position: 'absolute',
+                      top: '-2px',
+                      right: '-2px',
+                      background: 'var(--gradient-gold)',
+                      color: 'var(--text-inverse)',
+                      fontSize: '10px',
+                      fontWeight: 800,
+                      borderRadius: 'var(--radius-pill)',
+                      minWidth: '18px',
+                      height: '18px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 4px',
+                      border: '2px solid var(--bg-app)',
+                    }}>
+                      {unreadNotifications}
+                    </span>
+                  )}
+                </button>
+
+                <AnimatePresence>
+                  {showNotifications && (
+                    <>
+                      {/* Click-away backdrop */}
+                      <div
+                        onClick={() => setShowNotifications(false)}
+                        style={{ position: 'fixed', inset: 0, zIndex: 90 }}
+                      />
+                      <motion.div
+                        initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                        transition={{ duration: 0.16 }}
+                        role="menu"
+                        style={{
+                          position: 'absolute',
+                          top: 'calc(100% + 10px)',
+                          right: 0,
+                          width: '320px',
+                          maxHeight: '420px',
+                          overflowY: 'auto',
+                          background: 'var(--bg-card, var(--bg-input))',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: 'var(--radius-lg, 14px)',
+                          boxShadow: '0 12px 32px rgba(0,0,0,0.28)',
+                          zIndex: 100,
+                        }}
+                      >
+                        <div style={{
+                          padding: '12px 16px',
+                          borderBottom: '1px solid var(--border-color)',
+                          fontWeight: 700,
+                          fontSize: '14px',
+                        }}>
+                          Notifications
+                        </div>
+
+                        {notifications.length === 0 ? (
+                          <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted, #888)', fontSize: '13px' }}>
+                            You're all caught up — no notifications yet.
+                          </div>
+                        ) : (
+                          notifications.map((n) => (
+                            <div key={n.id} style={{
+                              padding: '12px 16px',
+                              borderBottom: '1px solid var(--border-color)',
+                              display: 'flex',
+                              gap: '10px',
+                              alignItems: 'flex-start',
+                            }}>
+                              <span style={{
+                                marginTop: '5px',
+                                width: '8px',
+                                height: '8px',
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                background: n.read ? 'var(--border-color)' : 'var(--primary)',
+                              }} />
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: '13px', fontWeight: 600 }}>{n.title}</div>
+                                <div style={{ fontSize: '12px', color: 'var(--text-muted, #999)', marginTop: '2px' }}>{n.message}</div>
+                                <div style={{ fontSize: '11px', color: 'var(--text-muted, #aaa)', marginTop: '4px' }}>
+                                  {new Date(n.date).toLocaleString()}
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </motion.div>
+                    </>
+                  )}
+                </AnimatePresence>
+              </div>
 
               {/* Profile Badge */}
               <div style={{
