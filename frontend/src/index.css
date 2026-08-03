@@ -113,6 +113,16 @@ body {
   min-height: 100vh;
 }
 
+/* The page must never scroll horizontally. `clip` (not `hidden`) prevents a
+   horizontal scrollbar without turning the root into a scroll container, so
+   `position: sticky` headers/rails keep working. Any strip that genuinely needs
+   to scroll sideways (nav, carousels) does so via its own overflow-x. */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 /* Ambient premium backdrop glows */
 body::before {
   content: '';
@@ -856,7 +866,7 @@ a {
 .toast-container {
   position: fixed;
   bottom: 24px;
-  right: 24px;
+  left: 24px;
   z-index: 10000;
   display: flex;
   flex-direction: column;

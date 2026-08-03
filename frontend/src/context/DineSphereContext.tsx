@@ -6,12 +6,53 @@ import { ApiService } from '../services/api';
 import { AuthService } from '../services/auth';
 import { SocketService } from '../services/socket';
 import { type Coordinate, DEFAULT_COORDINATE } from '../services/geolocation';
+import { DELIVERY_FEE, cartSubtotal, orderTotal } from '../utils/pricing';
 
 interface CartItem {
   menuItemId: string;
   name: string;
   price: number;
   quantity: number;
+}
+
+const CART_KEY = 'dinesphere_cart';
+
+interface PersistedCart {
+  items: CartItem[];
+  restaurantId: string | null;
+  restaurantName: string | null;
+}
+
+const EMPTY_CART: PersistedCart = { items: [], restaurantId: null, restaurantName: null };
+
+// The basket is a real page at /cart with its own URL, so it has to survive a reload —
+// otherwise refreshing checkout silently throws the order away. Kept in localStorage
+// rather than the server: it's pre-order state, and the API has no cart resource.
+function readPersistedCart(): PersistedCart {
+  try {
+    const raw = localStorage.getItem(CART_KEY);
+    if (!raw) return EMPTY_CART;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed?.items)) return EMPTY_CART;
+    // Drop anything that isn't a well-formed line rather than trusting the blob.
+    const items: CartItem[] = parsed.items.filter(
+      (i: unknown): i is CartItem =>
+        !!i &&
+        typeof (i as CartItem).menuItemId === 'string' &&
+        typeof (i as CartItem).name === 'string' &&
+        typeof (i as CartItem).price === 'number' &&
+        typeof (i as CartItem).quantity === 'number' &&
+        (i as CartItem).quantity > 0
+    );
+    if (items.length === 0) return EMPTY_CART;
+    return {
+      items,
+      restaurantId: typeof parsed.restaurantId === 'string' ? parsed.restaurantId : null,
+      restaurantName: typeof parsed.restaurantName === 'string' ? parsed.restaurantName : null,
+    };
+  } catch {
+    return EMPTY_CART;
+  }
 }
 
 interface DineSphereContextType {
@@ -32,7 +73,13 @@ interface DineSphereContextType {
   cartRestaurantName: string | null;
   bookedTickets: BookedTicket[];
   loading: boolean;
-  error: string | null;
+  /**
+   * Auth-only failure channel, rendered by the login screen and nothing else.
+   * Operational failures (cart, checkout, bookings, admin actions) report through
+   * `addToast` instead — routing them here strands the message where no one renders
+   * it, then replays it on the next visit to the auth screen.
+   */
+  authError: string | null;
   
   // Auth Operations
   login: (email: string, password: string) => Promise<void>;
@@ -41,12 +88,16 @@ interface DineSphereContextType {
   switchRole: (role: UserRole) => void;
   toggleTheme: () => void;
   refreshLocation: () => Promise<void>;
+  /** Save edits to the signed-in account (name / phone / avatar / password). */
+  updateProfile: (data: Partial<User> & { password?: string }) => Promise<User>;
   
   // Cart Operations
   addToCart: (item: MenuItem, restaurantName: string) => void;
   removeFromCart: (menuItemId: string) => void;
   updateCartQuantity: (menuItemId: string, quantity: number) => void;
   clearCart: () => void;
+  /** Refill the basket from a past order. Returns false if it could not be done. */
+  reorder: (order: Order) => boolean;
   
   // Checkout
   checkout: (address: string, tip: number) => Promise<Order>;
@@ -71,7 +122,7 @@ interface DineSphereContextType {
   verifyRestaurant: (restId: string, approve: boolean) => Promise<void>;
   toggleUserSuspension: (userId: string) => Promise<void>;
 
-  clearError: () => void;
+  clearAuthError: () => void;
   markNotificationsRead: () => void;
   addToast: (title: string, message: string, type?: 'info' | 'success' | 'warning') => void;
   toasts: Toast[];
@@ -102,14 +153,14 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [bookedTickets, setBookedTickets] = useState<BookedTicket[]>([]);
 
-  // Cart States
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  const [cartRestaurantId, setCartRestaurantId] = useState<string | null>(null);
-  const [cartRestaurantName, setCartRestaurantName] = useState<string | null>(null);
+  // Cart States — rehydrated from the last session so /cart and /checkout survive a reload.
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => readPersistedCart().items);
+  const [cartRestaurantId, setCartRestaurantId] = useState<string | null>(() => readPersistedCart().restaurantId);
+  const [cartRestaurantName, setCartRestaurantName] = useState<string | null>(() => readPersistedCart().restaurantName);
   
   // UI states
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   // Toast Helper
@@ -121,7 +172,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }, 4500);
   }, []);
 
-  const clearError = () => setError(null);
+  const clearAuthError = () => setAuthError(null);
 
   // Initialize Theme, Role, and Location
   useEffect(() => {
@@ -164,6 +215,18 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, []);
 
+  // Mirror the basket into localStorage on every change.
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      localStorage.removeItem(CART_KEY);
+      return;
+    }
+    localStorage.setItem(
+      CART_KEY,
+      JSON.stringify({ items: cartItems, restaurantId: cartRestaurantId, restaurantName: cartRestaurantName })
+    );
+  }, [cartItems, cartRestaurantId, cartRestaurantName]);
+
   // Update HTML theme class when theme state changes
   useEffect(() => {
     const root = window.document.documentElement;
@@ -204,9 +267,14 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setReservations(settled(resvs, 'reservations', []));
   }, []);
 
+  // Data is scoped to the authenticated user (the backend filters orders/reservations by
+  // the caller's role from the JWT), so (re)fetch whenever the logged-in user changes —
+  // on form login, auto-login from storage, and account switch. Fetching before login
+  // would hit the API with no token and leave the rider's board empty even after they
+  // sign in.
   useEffect(() => {
-    fetchAllData();
-  }, [fetchAllData]);
+    if (currentUser) fetchAllData();
+  }, [currentUser, fetchAllData]);
 
   // Load User tickets and notifications once logged in
   useEffect(() => {
@@ -282,8 +350,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Listen for earnings updates for delivery riders
     const unsubEarnings = SocketService.on(`earnings_update`, async ({ riderId }) => {
       if (currentUser.id === riderId) {
-        const users = await ApiService.getUsers();
-        const updatedMe = users.find((u) => u.id === riderId);
+        const updatedMe = await ApiService.getMe();
         if (updatedMe) {
           setCurrentUser(updatedMe);
           localStorage.setItem('dinesphere_user', JSON.stringify(updatedMe));
@@ -311,7 +378,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Auth Operations — credential-based; the account's role comes back from the server.
   const login = async (email: string, password: string) => {
     setLoading(true);
-    setError(null);
+    setAuthError(null);
     try {
       const userObj = await ApiService.login(email, password);
       setCurrentUser(userObj);
@@ -320,7 +387,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       localStorage.setItem('dinesphere_role', userObj.role);
       addToast('Login Successful', `Welcome back, ${userObj.name}!`, 'success');
     } catch (err: any) {
-      setError(err.message || 'Login failed');
+      setAuthError(err.message || 'Login failed');
       throw err;
     } finally {
       setLoading(false);
@@ -329,7 +396,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const register = async (name: string, email: string, password: string) => {
     setLoading(true);
-    setError(null);
+    setAuthError(null);
     try {
       const userObj = await ApiService.register(name, email, password);
       setCurrentUser(userObj);
@@ -337,9 +404,8 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       localStorage.setItem('dinesphere_user', JSON.stringify(userObj));
       localStorage.setItem('dinesphere_role', userObj.role);
       addToast('Account Created', `Welcome to DineSphere, ${userObj.name}!`, 'success');
-      fetchAllData();
     } catch (err: any) {
-      setError(err.message || 'Registration failed');
+      setAuthError(err.message || 'Registration failed');
       throw err;
     } finally {
       setLoading(false);
@@ -349,6 +415,14 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const logout = () => {
     setCurrentUser(null);
     AuthService.clearSession();
+    // The basket belongs to the session — never hand it to whoever logs in next.
+    setCartItems([]);
+    setCartRestaurantId(null);
+    setCartRestaurantName(null);
+    localStorage.removeItem(CART_KEY);
+    // Logout lands on the auth screen — never greet the next person with the last
+    // session's failed login.
+    setAuthError(null);
     addToast('Logged Out', 'You have been successfully logged out.', 'info');
   };
 
@@ -370,20 +444,39 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     addToast('Location Set', 'Delivery zone set to Viman Nagar, Pune.', 'success');
   };
 
+  // Persist edits to the signed-in account. The API writes the record and mirrors it into
+  // the same localStorage key the auto-login reads, so the change survives a refresh.
+  const updateProfile = async (data: Partial<User> & { password?: string }): Promise<User> => {
+    if (!currentUser) throw new Error('Must be logged in to update your profile.');
+    setLoading(true);
+    try {
+      const updated = await ApiService.updateProfile(currentUser.id, data);
+      setCurrentUser(updated);
+      localStorage.setItem('dinesphere_user', JSON.stringify(updated));
+      addToast('Profile Updated', 'Your account details have been saved.', 'success');
+      return updated;
+    } catch (err: any) {
+      addToast('Update Failed', err.message || 'Could not save your profile.', 'warning');
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Cart Operations
   const addToCart = (item: MenuItem, restaurantName: string) => {
     if (cartRestaurantId && cartRestaurantId !== item.restaurantId) {
-      // Cart contains items from another restaurant
+      // Cart contains items from another restaurant. Reported via toast only —
+      // `error` is the auth screen's channel, and writing cart failures into it
+      // leaves them queued up to greet the next person on the login page.
       addToast(
         'Single Restaurant Restriction',
         `You cannot add items from ${restaurantName} while your cart contains items from ${cartRestaurantName}. Clear your cart first.`,
         'warning'
       );
-      setError(`Your cart contains items from "${cartRestaurantName}". You can only order from one restaurant at a time.`);
       return;
     }
 
-    setError(null);
     setCartRestaurantId(item.restaurantId);
     setCartRestaurantName(restaurantName);
     
@@ -421,8 +514,53 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setCartItems([]);
     setCartRestaurantId(null);
     setCartRestaurantName(null);
-    setError(null);
     addToast('Cart Cleared', 'All items removed.', 'info');
+  };
+
+  // Rebuild the basket from a past order. Menu items are re-read from the live menu
+  // rather than trusted from the order record, so a reordered basket is priced at
+  // today's prices and silently drops anything delisted or out of stock.
+  const reorder = (order: Order): boolean => {
+    if (cartItems.length > 0 && cartRestaurantId !== order.restaurantId) {
+      addToast(
+        'Single Restaurant Restriction',
+        `Your basket has items from ${cartRestaurantName}. Clear it before reordering from ${order.restaurantName}.`,
+        'warning'
+      );
+      return false;
+    }
+
+    const restored = order.items
+      .map((item) => {
+        const live = menuItems.find((m) => m.id === item.menuItemId && m.available);
+        return live
+          ? { menuItemId: live.id, name: live.name, price: live.price, quantity: item.quantity }
+          : null;
+      })
+      .filter((item): item is CartItem => item !== null);
+
+    if (restored.length === 0) {
+      addToast(
+        'Nothing to Reorder',
+        `None of the items from that order are available at ${order.restaurantName} right now.`,
+        'warning'
+      );
+      return false;
+    }
+
+    setCartItems(restored);
+    setCartRestaurantId(order.restaurantId);
+    setCartRestaurantName(order.restaurantName);
+
+    const dropped = order.items.length - restored.length;
+    addToast(
+      'Basket Refilled',
+      dropped > 0
+        ? `${restored.length} item(s) added — ${dropped} are no longer available.`
+        : `${restored.length} item(s) from ${order.restaurantName} added.`,
+      'success'
+    );
+    return true;
   };
 
   // Checkout
@@ -432,11 +570,13 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!cartRestaurantId || !cartRestaurantName) throw new Error('Invalid cart restaurant reference.');
     
     setLoading(true);
+    // No catch: a failed order propagates to the checkout page, which owns how it's
+    // surfaced — the same way every other action here reports through its caller.
     try {
-      const itemSubtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const deliveryFee = 49;
-      const total = Number((itemSubtotal + deliveryFee + tip).toFixed(2));
-      
+      const itemSubtotal = cartSubtotal(cartItems);
+      const deliveryFee = DELIVERY_FEE;
+      const total = orderTotal(itemSubtotal, tip);
+
       const newOrder = await ApiService.placeOrder({
         customerId: currentUser.id,
         customerName: currentUser.name,
@@ -465,9 +605,6 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       SocketService.emit(`merchant_orders:${newOrder.restaurantId}`, newOrder);
       
       return newOrder;
-    } catch (err: any) {
-      setError(err.message || 'Checkout failed');
-      throw err;
     } finally {
       setLoading(false);
     }
@@ -553,8 +690,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setBookedTickets(freshTickets);
       
       // Refresh user loyalty points
-      const usersList = await ApiService.getUsers();
-      const updatedMe = usersList.find(u => u.id === currentUser.id);
+      const updatedMe = await ApiService.getMe();
       if (updatedMe) {
         setCurrentUser(updatedMe);
         localStorage.setItem('dinesphere_user', JSON.stringify(updatedMe));
@@ -669,9 +805,6 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const progressDelivery = async (orderId: string, nextStatus: any) => {
     if (!currentUser) return;
     try {
-      const riders = await ApiService.getUsers();
-      const currentMe = riders.find((u) => u.id === currentUser.id);
-
       const order = orders.find((o) => o.id === orderId);
       const riderInfo = {
         riderId: currentUser.id,
@@ -683,16 +816,16 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const updated = await ApiService.updateOrderStatus(orderId, nextStatus, riderInfo);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
       addToast('Delivery Status Updated', `Status: ${nextStatus}`, 'success');
-      
+
       // Broadcast
       SocketService.emit(`order_update:${orderId}`, updated);
 
       if (nextStatus === 'Delivered' && order) {
-        // Update earnings
-        await ApiService.updateProfile(currentUser.id, {
-          earnings: (currentMe?.earnings || 0) + order.deliveryFee + order.tip
-        });
-        const updatedMe = { ...currentUser, earnings: (currentMe?.earnings || 0) + order.deliveryFee + order.tip };
+        // The backend credits the rider's earnings on delivery (source of truth);
+        // mirror it locally so the wallet reflects the payout without an extra request.
+        // (The old code read earnings via the admin-only GET /users, which 403'd for
+        // riders and broke every delivery-status action.)
+        const updatedMe = { ...currentUser, earnings: (currentUser.earnings || 0) + order.deliveryFee + order.tip };
         setCurrentUser(updatedMe);
         localStorage.setItem('dinesphere_user', JSON.stringify(updatedMe));
         
@@ -764,20 +897,22 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         cartRestaurantName,
         bookedTickets,
         loading,
-        error,
-        
+        authError,
+
         login,
         register,
         logout,
         switchRole,
         toggleTheme,
         refreshLocation,
-        
+        updateProfile,
+
         addToCart,
         removeFromCart,
         updateCartQuantity,
         clearCart,
-        
+        reorder,
+
         checkout,
         bookTable,
         submitReview,
@@ -795,7 +930,7 @@ export const DineSphereProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         verifyRestaurant,
         toggleUserSuspension,
         
-        clearError,
+        clearAuthError,
         markNotificationsRead,
         addToast,
         toasts

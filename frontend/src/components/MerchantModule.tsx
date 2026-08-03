@@ -5,7 +5,7 @@ import { useDineSphere } from '../context/DineSphereContext';
 import type { MenuItem } from '../types';
 import { 
   TrendingUp, ShoppingBag, Calendar, Plus, Edit2, Check, CheckSquare, 
-  DollarSign, Package, UserCheck, AlertCircle, Star
+  DollarSign, Package, AlertCircle, Star
 } from 'lucide-react';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
 
@@ -410,15 +410,9 @@ export const MerchantModule: React.FC = () => {
                     )}
 
                     {o.status === 'Preparing' && (
-                      <motion.button 
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.97 }}
-                        className="btn-primary" 
-                        style={{ padding: '8px 16px', fontSize: '13px', background: '#a855f7', color: 'white' }} 
-                        onClick={() => updateOrderProgress(o.id, 'Courier Assigned')}
-                      >
-                        <UserCheck size={16} /> Dispatch Order
-                      </motion.button>
+                      <span style={{ fontSize: '12px', color: '#a855f7', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <AlertCircle size={16} /> Ready — waiting for a courier to accept
+                      </span>
                     )}
 
                     {o.status === 'Courier Assigned' && (

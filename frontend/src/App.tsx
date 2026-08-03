@@ -1,6 +1,7 @@
 // Main App Shell Component
 
 import React from 'react';
+import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import { DineSphereProvider, useDineSphere } from './context/DineSphereContext';
 import { AuthScreen } from './components/AuthScreen';
 import { CustomerModule } from './components/CustomerModule';
@@ -8,6 +9,10 @@ import { MerchantModule } from './components/MerchantModule';
 import { DeliveryModule } from './components/DeliveryModule';
 import { AdminModule } from './components/AdminModule';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { CartPage } from './pages/CartPage';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { OrdersPage } from './pages/OrdersPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Compass, User, LogOut, Sun, Moon, Bell,
@@ -48,10 +53,10 @@ const MainAppContent: React.FC = () => {
     <div className={`app-container${!currentUser ? ' auth-mode' : ''}`}>
       {/* Main Navbar */}
       <header className="navbar">
-        <a href="/" className="brand" onClick={(e) => e.preventDefault()}>
+        <Link to="/" className="brand">
           <Compass size={26} color="var(--primary)" />
           Dine<span>Sphere</span>
-        </a>
+        </Link>
 
         <div className="navbar-right">
           {currentUser && (
@@ -174,26 +179,39 @@ const MainAppContent: React.FC = () => {
                 </AnimatePresence>
               </div>
 
-              {/* Profile Badge */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                background: 'var(--bg-input)',
-                padding: '5px 14px 5px 6px',
-                borderRadius: 'var(--radius-pill)',
-                border: '1px solid var(--border-color)'
-              }}>
-                {currentUser.avatar ? (
-                  <img src={currentUser.avatar} alt={currentUser.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+              {/* Profile Badge — links to the account page for customers, who are the
+                  only role with a routed /profile surface. */}
+              {(() => {
+                const badgeStyle: React.CSSProperties = {
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  background: 'var(--bg-input)',
+                  padding: '5px 14px 5px 6px',
+                  borderRadius: 'var(--radius-pill)',
+                  border: '1px solid var(--border-color)',
+                };
+                const badgeInner = (
+                  <>
+                    {currentUser.avatar ? (
+                      <img src={currentUser.avatar} alt={currentUser.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+                    ) : (
+                      <span style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <User size={15} />
+                      </span>
+                    )}
+                    <span style={{ fontSize: '13px', fontWeight: 600 }}>{currentUser.name}</span>
+                    {currentUser.role === 'admin' && <ShieldCheck size={14} color="var(--primary)" />}
+                  </>
+                );
+                return currentRole === 'customer' ? (
+                  <Link to="/profile" title="View your profile" style={{ ...badgeStyle, textDecoration: 'none', color: 'inherit' }}>
+                    {badgeInner}
+                  </Link>
                 ) : (
-                  <span style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <User size={15} />
-                  </span>
-                )}
-                <span style={{ fontSize: '13px', fontWeight: 600 }}>{currentUser.name}</span>
-                {currentUser.role === 'admin' && <ShieldCheck size={14} color="var(--primary)" />}
-              </div>
+                  <div style={badgeStyle}>{badgeInner}</div>
+                );
+              })()}
 
               {/* Logout Button */}
               <button
@@ -230,10 +248,37 @@ const MainAppContent: React.FC = () => {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.22 }}
             >
-              {currentRole === 'customer' && <CustomerModule />}
-              {currentRole === 'merchant' && <MerchantModule />}
-              {currentRole === 'delivery' && <DeliveryModule />}
-              {currentRole === 'admin' && <AdminModule />}
+              {/* Only the customer journey is routed — /cart, /checkout and /orders are
+                  real URLs, so they survive a refresh and the browser's back button
+                  walks the flow. Every other role has a single surface, and any stray
+                  customer URL bounces back to it. */}
+              {currentRole === 'customer' && (
+                <Routes>
+                  <Route path="/cart" element={<CartPage />} />
+                  <Route path="/checkout" element={<CheckoutPage />} />
+                  <Route path="/orders" element={<OrdersPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="*" element={<CustomerModule />} />
+                </Routes>
+              )}
+              {currentRole === 'merchant' && (
+                <Routes>
+                  <Route path="/" element={<MerchantModule />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              )}
+              {currentRole === 'delivery' && (
+                <Routes>
+                  <Route path="/" element={<DeliveryModule />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              )}
+              {currentRole === 'admin' && (
+                <Routes>
+                  <Route path="/" element={<AdminModule />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

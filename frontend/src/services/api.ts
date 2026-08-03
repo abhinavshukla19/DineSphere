@@ -53,7 +53,7 @@ export const ApiService = {
     return res.user;
   },
 
-  updateProfile: async (userId: string, data: Partial<User>): Promise<User> => {
+  updateProfile: async (userId: string, data: Partial<User> & { password?: string }): Promise<User> => {
     const user = await Http.put<User>(`/users/${userId}`, data);
     AuthService.setUser(user);
     return user;
@@ -61,6 +61,13 @@ export const ApiService = {
 
   getUsers: async (): Promise<User[]> => {
     return Http.get<User[]>('/users');
+  },
+
+  // The caller's own record — open to any authenticated user. Use this to refresh
+  // the logged-in user (earnings, loyalty points, …); `getUsers` is admin-only and
+  // 403s for everyone else.
+  getMe: async (): Promise<User> => {
+    return Http.get<User>('/auth/me');
   },
 
   toggleUserStatus: async (userId: string): Promise<User> => {

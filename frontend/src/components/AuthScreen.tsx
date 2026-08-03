@@ -19,7 +19,7 @@ const DineMark: React.FC<{ size?: number }> = ({ size = 24 }) => (
 );
 
 export const AuthScreen: React.FC = () => {
-  const { login, register, error, clearError, loading, addToast } = useDineSphere();
+  const { login, register, authError, clearAuthError, loading, addToast } = useDineSphere();
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -28,7 +28,7 @@ export const AuthScreen: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    clearError();
+    clearAuthError();
     try {
       if (isRegisterMode) {
         await register(name, email, password);
@@ -36,7 +36,7 @@ export const AuthScreen: React.FC = () => {
         await login(email, password);
       }
     } catch {
-      // Surfaced via context `error`
+      // Surfaced via context `authError`
     }
   };
 
@@ -44,7 +44,7 @@ export const AuthScreen: React.FC = () => {
     if (register === isRegisterMode) return;
     setIsRegisterMode(register);
     setPassword('');
-    clearError();
+    clearAuthError();
   };
 
   const handleForgot = () => {
@@ -88,7 +88,7 @@ export const AuthScreen: React.FC = () => {
             {isRegisterMode ? 'Pull up a chair' : 'Good to see you again'}
           </h2>
 
-          {error && (
+          {authError && (
             <div
               role="alert"
               style={{
@@ -102,7 +102,7 @@ export const AuthScreen: React.FC = () => {
                 lineHeight: 1.4,
               }}
             >
-              {error}
+              {authError}
             </div>
           )}
 
