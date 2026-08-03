@@ -27,8 +27,9 @@ const orderItemSchema = new Schema(
 
 const orderSchema = new Schema(
   {
-    // Human-friendly reference code shown in the UI (e.g. ORD-4821).
-    orderCode: { type: String, index: true },
+    // Human-friendly reference code shown in the UI (e.g. ORD-482013).
+    // Unique so it can safely address an order — the controller retries on collision.
+    orderCode: { type: String, unique: true },
 
     customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     customerName: { type: String, required: true },

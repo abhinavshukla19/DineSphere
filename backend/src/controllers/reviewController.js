@@ -21,19 +21,32 @@ export const createReview = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('restaurantId and rating are required.');
   }
 
+  const numericRating = Number(rating);
+  if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
+    throw ApiError.badRequest('rating must be a number between 1 and 5.');
+  }
+
   const restaurant = await Restaurant.findById(restaurantId);
   if (!restaurant) throw ApiError.notFound('Restaurant not found.');
 
-  const review = await Review.create({
-    restaurantId,
-    userId: req.body.userId || req.user._id,
-    userName: req.body.userName || req.user.name,
-    rating,
-    text: text || '',
-    image,
-    aiSuggested: Boolean(aiSuggested),
-    date: new Date().toISOString().split('T')[0],
-  });
+  // The author is always the authenticated user — never trust userId/userName from the body,
+  // which would let a caller post reviews under someone else's name.
+  // One review per user per restaurant: a repeat submission updates the existing one rather
+  // than stacking duplicates to inflate/deflate the aggregate rating.
+  const review = await Review.findOneAndUpdate(
+    { restaurantId, userId: req.user._id },
+    {
+      restaurantId,
+      userId: req.user._id,
+      userName: req.user.name,
+      rating: numericRating,
+      text: text || '',
+      image,
+      aiSuggested: Boolean(aiSuggested),
+      date: new Date().toISOString().split('T')[0],
+    },
+    { new: true, upsert: true, setDefaultsOnInsert: true }
+  );
 
   // Recompute the restaurant's aggregate rating from all its reviews.
   const agg = await Review.aggregate([

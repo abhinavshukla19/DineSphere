@@ -57,16 +57,23 @@ const userSchema = new Schema(
   }
 );
 
-// Hash the password whenever a plaintext `password` virtual is assigned.
+// Stage a plaintext password for hashing. The actual hash happens asynchronously in the
+// pre-save hook below so bcrypt never blocks the event loop on the request path.
 userSchema.virtual('password').set(function setPassword(plain) {
-  if (plain) {
-    this.passwordHash = bcrypt.hashSync(plain, 10);
+  if (plain) this._plainPassword = plain;
+});
+
+userSchema.pre('save', async function hashPassword(next) {
+  if (this._plainPassword) {
+    this.passwordHash = await bcrypt.hash(this._plainPassword, 10);
+    this._plainPassword = undefined;
   }
+  next();
 });
 
 userSchema.methods.comparePassword = function comparePassword(plain) {
-  if (!this.passwordHash) return false;
-  return bcrypt.compareSync(plain, this.passwordHash);
+  if (!this.passwordHash) return Promise.resolve(false);
+  return bcrypt.compare(plain, this.passwordHash);
 };
 
 export const User = mongoose.model('User', userSchema);
